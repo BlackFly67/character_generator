@@ -3,7 +3,7 @@
 Константы приложения
 """
 
-APP_VERSION = "v2 6.1.8"
+APP_VERSION = "v2 6.2.0"
 APP_NAME = "Character Image Generator"
 
 # Диапазоны значений
