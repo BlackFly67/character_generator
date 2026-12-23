@@ -182,3 +182,4 @@ cython_debug/
 create_char_gui.py
 output/test6.exe
 /output/exe
+/output
