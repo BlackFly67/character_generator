@@ -5,7 +5,6 @@ import sys
 import customtkinter as ctk
 from tkinter import messagebox, filedialog
 from PIL import Image, ImageTk
-import numpy as np
 
 from config import Settings
 
@@ -20,7 +19,7 @@ from fonts import load_font_safe, SYSTEM_FONTS
 from utils import parse_characters, format_filename, get_color_rgb
 from render.text import render_text_characters
 from render.icons import render_icons, get_icon_mask
-from render.lvgl import save_lvgl_v8_bin
+from render.export import OUTPUT_DIR, RLE_DIR
 from ui.sidebar import Sidebar
 from ui.preview import PreviewPanel
 from ui.dialogs import SettingsDialog, SystemFontPicker, StylePresetsDialog
@@ -117,7 +116,7 @@ class MainWindow:
         top_bar.grid(row=0, column=0, sticky="ew", padx=15, pady=(10, 5))
 
         # 0 — Текст, 1 — Иконки, 2 — Шаблон (тянется),
-        # 3 — Undo, 4 — Redo, 5 — .bin, 6 — Generate (тянется).
+        # 3 — Undo, 4 — Redo, 5 — .rle, 6 — Generate (тянется).
         top_bar.grid_columnconfigure(2, weight=1)
         top_bar.grid_columnconfigure(6, weight=1)
 
@@ -178,15 +177,15 @@ class MainWindow:
         )
         self.redo_btn.grid(row=0, column=4, padx=(0, 8))
 
-        self.create_bin_var = ctk.BooleanVar(value=self.settings.create_bin)
-        self.bin_check = ctk.CTkCheckBox(
-            top_bar, text=self.i18n.tr("create_bin"),
-            variable=self.create_bin_var,
-            command=self._on_bin_toggle,
+        self.create_rle_var = ctk.BooleanVar(value=self.settings.create_rle)
+        self.rle_check = ctk.CTkCheckBox(
+            top_bar, text=self.i18n.tr("create_rle"),
+            variable=self.create_rle_var,
+            command=self._on_rle_toggle,
             checkbox_height=18, checkbox_width=18,
             font=("Arial", 12),
         )
-        self.bin_check.grid(row=0, column=5, padx=(0, 10))
+        self.rle_check.grid(row=0, column=5, padx=(0, 10))
 
         self.generate_btn = ctk.CTkButton(
             top_bar, text="▶ " + self.i18n.tr("generate_images"),
@@ -373,6 +372,8 @@ class MainWindow:
         self.sidebar.refresh_fx_grid()
 
     def _on_settings_change(self):
+        if self.create_rle_var.get() != self.settings.create_rle:
+            self.create_rle_var.set(self.settings.create_rle)
         self.preview.update()
         self.sidebar.sync_enabled_vars()
         self.sidebar.refresh_fx_grid()
@@ -394,7 +395,7 @@ class MainWindow:
         self.filename_template_hint.configure(
             text=self.i18n.tr("filename_template_hint")
         )
-        self.bin_check.configure(text=self.i18n.tr("create_bin"))
+        self.rle_check.configure(text=self.i18n.tr("create_rle"))
         self.generate_btn.configure(
             text="▶ " + self.i18n.tr("generate_images")
         )
@@ -981,15 +982,13 @@ class MainWindow:
 
                 progress_window.destroy()
 
-                # ИСПРАВЛЕНО: рендер пишет в os.path.join("output", ...)
-                # относительно текущей рабочей папки. Раньше здесь
-                # показывался путь <папка модуля>/../output, не совпадающий
-                # с реальным при запуске из другой директории.
-                output_dir = os.path.abspath("output")
+                paths = f"PNG  {OUTPUT_DIR.resolve()}"
+                if self.settings.create_rle:
+                    paths += f"\nRLE  {RLE_DIR.resolve()}"
                 messagebox.showinfo(
                     self.i18n.tr("done"),
                     self.i18n.tr("generated").format(count=count)
-                    + f"\n\nSaved to:\n{output_dir}",
+                    + f"\n\n{paths}",
                 )
             except Exception as e:
                 progress_window.destroy()
@@ -998,8 +997,9 @@ class MainWindow:
 
         self.root.after(100, run_generation)
 
-    def _on_bin_toggle(self):
-        self.settings.create_bin = self.create_bin_var.get()
+    def _on_rle_toggle(self):
+        self.settings.create_rle = self.create_rle_var.get()
+        self._schedule_history_snapshot()
 
     # ==================== UNDO / REDO ====================
 
@@ -1063,7 +1063,7 @@ class MainWindow:
             pv.canvas_width_entry.delete(0, "end")
             pv.canvas_width_entry.insert(0, str(self.settings.canvas_width_delta))
             pv.canvas_width_slider.set(self.settings.canvas_width_delta)
-            self.create_bin_var.set(bool(self.settings.create_bin))
+            self.create_rle_var.set(bool(self.settings.create_rle))
             # Переключает панели ввода, кнопки режима и обновляет превью.
             self._set_input_mode(self.settings.icon_mode)
 

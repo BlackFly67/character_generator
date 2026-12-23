@@ -105,7 +105,7 @@
   "icon_recolor_mode": "none",
   "icon_tint_blend_mode": "multiply",
   "icon_paths": [],
-  "create_bin": false,
+  "create_rle": false,
   "canvas_width_enabled": true,
   "canvas_width": 0,
   "patterns_lang": "en",

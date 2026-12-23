@@ -153,7 +153,7 @@ DEFAULT_LANGUAGES = {
         "drag_drop_hint": "or drag & drop image files here",
         "warning_no_icons": "Please load at least one icon",
         "warning_mixed_icon_sizes": "Loaded icons have different sizes. \"Size\" applies to the whole batch (based on the first icon) - other icons will be scaled to match it instead of keeping their own native size.",
-        "create_bin": "Create .bin (LVGL)",
+        "create_rle": "Create .rle",
         "canvas_width_delta": "Canvas width delta (px)",
         "reflection": "Reflection",
         "reflection_gap": "Gap",

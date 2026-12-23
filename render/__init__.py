@@ -11,7 +11,7 @@ from .composer import (
     default_icon_font_size,
     CharSpec,
 )
-from .lvgl import save_lvgl_v8_bin
+from .export import save_rle
 
 __all__ = [
     'render_text_characters',
@@ -22,5 +22,5 @@ __all__ = [
     'render_arc_text_mask',
     'default_icon_font_size',
     'CharSpec',
-    'save_lvgl_v8_bin',
+    'save_rle',
 ]

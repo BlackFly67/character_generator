@@ -163,11 +163,6 @@ PREVIEW_TEXT = "АаБбРр149"
 SETTINGS_HISTORY_MAX = 50
 SETTINGS_HISTORY_DEBOUNCE_MS = 600
 
-# Параметры LVGL
-LVGL_COLOR_DEPTH = 32
-LVGL_HAS_ALPHA = True
-LVGL_SWAP_16 = False
-
 # ==================== СТИЛЬ ПРЕСЕТЫ ====================
 
 # Ключи, которые сохраняются в пресетах стиля
@@ -285,7 +280,7 @@ DEFAULT_CONFIG = {
     "filename_template": "{font_size}_{index:02d}_{char}",
     "icon_mode": False,
     "icon_paths": [],
-    "create_bin": False,
+    "create_rle": False,
     "canvas_width_enabled": False,
     # ИСПРАВЛЕНО: ключ в to_dict/from_dict — "canvas_width", а здесь
     # было "canvas_width_delta" — значение из DEFAULT_CONFIG терялось.

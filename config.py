@@ -78,7 +78,7 @@ class Settings:
         self.perspective_enabled = False
         self.reflection_enabled = False
         self.extrude_enabled = False
-        self.create_bin = False
+        self.create_rle = False
         self.canvas_width_enabled = False
         self.icon_mode = False
         self.icon_preserve_color = False
@@ -277,7 +277,7 @@ class Settings:
             "icon_recolor_mode": getattr(self, "icon_recolor_mode", "none"),
             "icon_tint_blend_mode": getattr(self, "icon_tint_blend_mode", "multiply"),
             "icon_paths": list(self.icon_paths),
-            "create_bin": self.create_bin,
+            "create_rle": self.create_rle,
             "canvas_width_enabled": self.canvas_width_enabled,
             "canvas_width": self.canvas_width_delta,
             # ДОБАВЛЕНО: язык-фильтр и выбранный паттерн
@@ -341,7 +341,7 @@ class Settings:
         self.perspective_enabled = data.get("perspective_enabled", False)
         self.reflection_enabled = data.get("reflection_enabled", False)
         self.extrude_enabled = data.get("extrude_enabled", False)
-        self.create_bin = data.get("create_bin", False)
+        self.create_rle = data.get("create_rle", data.get("create_bin", False))
         self.canvas_width_enabled = data.get("canvas_width_enabled", False)
         self.icon_mode = data.get("icon_mode", False)
         self.icon_preserve_color = data.get("icon_preserve_color", False)
