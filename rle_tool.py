@@ -100,6 +100,7 @@ def _is_gray(px):
 def _pack_index(px, count: int, offset: int, nibble: bool) -> bytes:
     """Индексный формат: палитра BGRA (count цветов) + индексы."""
     pal = {}
+    pal_list = []
     idx = []
     out_pal = bytearray(offset)
     for r, g, b, a in px:
@@ -109,9 +110,13 @@ def _pack_index(px, count: int, offset: int, nibble: bool) -> bytes:
             k = len(pal)
             if k < count:
                 pal[key] = k
+                pal_list.append(key)
                 out_pal[k * 4:k * 4 + 4] = bytes((b, g, r, a))
             else:
-                k = count - 1  # лишние цвета (больше палитры) -> последний индекс
+                # палитра заполнена — берём ближайший цвет из палитры
+                k = min(range(len(pal_list)),
+                        key=lambda i: (pal_list[i][0] - r) ** 2 + (pal_list[i][1] - g) ** 2 +
+                                      (pal_list[i][2] - b) ** 2 + (pal_list[i][3] - a) ** 2)
                 pal[key] = k
         idx.append(k)
     if nibble:
@@ -168,8 +173,12 @@ def png_to_rle(img: Image.Image, as_bin: bool = False, n66: bool = False,
         else:
             sign = 5
     if sign == 9:
+        if colors > 16:
+            px = _quantize_px(img, px, 16, Image.Quantize.MEDIANCUT)
         pix = _pack_index(px, 16, 64, True)
     elif sign == 10:
+        if colors > 256:
+            px = _quantize_px(img, px, 256, Image.Quantize.MAXCOVERAGE)
         pix = _pack_index(px, 256, 1024, False)
     elif sign == 14:
         pix = bytes(p[0] for p in px)
@@ -188,6 +197,17 @@ def png_to_rle(img: Image.Image, as_bin: bool = False, n66: bool = False,
     enc = rle_encode(pix)
     set_header(sign)
     return bytes(header) + b'\xE0\x21\xA5\x5A' + struct.pack('<I', (len(pix) << 4) | 1) + enc
+
+
+def _quantize_px(img: Image.Image, px, count: int, method):
+    """Квантование в count цветов, чтобы картинка поместилась в индексную палитру."""
+    if all(p[3] == 255 for p in px):
+        q = img.convert('RGB').quantize(colors=count, method=method,
+                                        dither=Image.Dither.NONE).convert('RGBA')
+    else:
+        q = img.convert('RGBA').quantize(colors=count, method=Image.Quantize.FASTOCTREE,
+                                         dither=Image.Dither.NONE).convert('RGBA')
+    return _rgba(q)
 
 
 # ---------------------------------------------------------------- RLE -> PNG
