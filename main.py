@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Character Image Generator v6.2.1
+Character Image Generator v6.2.2
 Главная точка входа
 """
 

@@ -1,7 +1,7 @@
 {
   "language": "en",
   "theme": "dark",
-  "text_color": "#3a3a3a",
+  "text_color": "#ffffff",
   "background_color": null,
   "saved_background_color": "#000000",
   "saved_text_color": "#ffffff",
@@ -13,7 +13,7 @@
   "shadow_distance": 1,
   "shadow_direction": 8,
   "shadow_blur": 1,
-  "text_font_size": 100,
+  "text_font_size": 42,
   "icon_font_size": null,
   "rotation_angle": 0,
   "text_alignment": "center",
@@ -27,7 +27,7 @@
   "outline_outer_enabled": false,
   "outline_outer_color": "#010101",
   "outline_outer_width": 1,
-  "outline_inner_enabled": true,
+  "outline_inner_enabled": false,
   "outline_inner_color": "#000000",
   "outline_inner_width": 2,
   "glow_outer_enabled": false,
@@ -41,7 +41,7 @@
   "text_opacity": 1.0,
   "text_scale_x": 1.0,
   "letter_spacing": 0,
-  "characters": "0 1 2 3 4 5 6 7 8 9 :",
+  "characters": "0 1 2 3 4 5 6 7 8 9 %",
   "gradient_enabled": false,
   "gradient_stops": [
     {
@@ -99,7 +99,7 @@
   "extrude_color_near": "#808080",
   "extrude_color_far": "#202020",
   "extrude_blend_mode": "normal",
-  "filename_template": "Sclate1001_{char}",
+  "filename_template": "{font_name}_{font_size}_{unicode_hex}",
   "icon_mode": false,
   "icon_preserve_color": false,
   "icon_recolor_mode": "none",
@@ -107,7 +107,7 @@
   "icon_paths": [],
   "create_rle": false,
   "canvas_width_enabled": true,
-  "canvas_width": 0,
+  "canvas_width": -6,
   "patterns_lang": "en",
   "patterns_selected": "Days (English Full)"
 }

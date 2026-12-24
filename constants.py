@@ -5,7 +5,7 @@
 
 from pathlib import Path
 
-APP_VERSION = "6.2.1"
+APP_VERSION = "6.2.2"
 APP_NAME = "Character Image Generator"
 
 # Диапазоны значений
@@ -149,6 +149,20 @@ FONT_EXTENSIONS = (".ttf", ".otf", ".ttc", ".pfb", ".pfm", ".fon", ".fnt")
 
 # Шаблон имени файла по умолчанию
 DEFAULT_FILENAME_TEMPLATE = "{font_size}_{index:02d}_{char}"
+FILENAME_TEMPLATES = (
+    DEFAULT_FILENAME_TEMPLATE,
+    "gM_{unicode_dec}",
+    "digit_{index0}",
+    "{index0:02d}_{char}",
+    "{unicode_dec}_{size}",
+    "{font_name}_{font_size}_{unicode_hex}",
+    "U+{unicode_hex}",
+    "u{unicode_hex_lower}",
+    "{utf8_hex}",
+    "{char_upper}_{width}x{height}",
+    "{char_lower}_{size}",
+    "{char}",
+)
 
 # Конфигурационные файлы
 def resource_path(name):
@@ -285,7 +299,7 @@ DEFAULT_CONFIG = {
     "reflection_gap": 2,
     "reflection_opacity": 50,
     "reflection_fade": 100,
-    "filename_template": "{font_size}_{index:02d}_{char}",
+    "filename_template": DEFAULT_FILENAME_TEMPLATE,
     "icon_mode": False,
     "icon_paths": [],
     "create_rle": False,

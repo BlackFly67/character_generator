@@ -9,17 +9,18 @@ from PIL import Image, ImageTk
 from config import Settings
 
 from constants import (
-    APP_VERSION, APP_NAME, CONFIG_FILE, DEFAULT_FILENAME_TEMPLATE,
+    APP_VERSION, APP_NAME, CONFIG_FILE, FILENAME_TEMPLATES,
     PREVIEW_TEXT, IMAGE_EXTENSIONS,
     SETTINGS_HISTORY_MAX, SETTINGS_HISTORY_DEBOUNCE_MS
 )
 from render.composer import default_icon_font_size as _shared_default_icon_font_size
 
 from fonts import load_font_safe, SYSTEM_FONTS
-from utils import parse_characters, format_filename, get_color_rgb
+from utils import parse_characters, get_color_rgb
 from render.text import render_text_characters
 from render.icons import render_icons, get_icon_mask
-from render.export import OUTPUT_DIR, RLE_DIR
+from render.export import OUTPUT_DIR, RLE_DIR, preview_basename
+from ui.tooltip import Tooltip
 from ui.sidebar import Sidebar
 from ui.preview import PreviewPanel
 from ui.dialogs import SettingsDialog, SystemFontPicker, StylePresetsDialog
@@ -115,7 +116,7 @@ class MainWindow:
         top_bar = ctk.CTkFrame(parent, fg_color="transparent")
         top_bar.grid(row=0, column=0, sticky="ew", padx=15, pady=(10, 5))
 
-        # 0 — Текст, 1 — Иконки, 2 — Шаблон (тянется),
+        # 0 — Текст, 1 — Иконки, 2 — отступ,
         # 3 — Undo, 4 — Redo, 5 — .rle, 6 — Generate (тянется).
         top_bar.grid_columnconfigure(2, weight=1)
         top_bar.grid_columnconfigure(6, weight=1)
@@ -135,27 +136,37 @@ class MainWindow:
         )
         self.mode_icon_btn.grid(row=0, column=1, sticky="w", padx=(0, 12))
 
-        template_col = ctk.CTkFrame(top_bar, fg_color="transparent")
-        template_col.grid(row=0, column=2, sticky="ew", padx=(0, 8))
-
+        # Отдельная строка оставляет место для правки длинных шаблонов.
+        template_row = ctk.CTkFrame(top_bar, fg_color="transparent")
+        template_row.grid(row=1, column=0, columnspan=7, sticky="ew", pady=(6, 0))
+        template_row.grid_columnconfigure(1, weight=1)
         self.filename_template_label = ctk.CTkLabel(
-            template_col, text=self.i18n.tr("filename_template") + ":",
-            font=("Arial", 11),
+            template_row, text=self.i18n.tr("filename_template"), font=("Arial", 12),
         )
-        self.filename_template_label.pack(anchor="w")
+        self.filename_template_label.grid(row=0, column=0, padx=(0, 8))
+        self.template_var = ctk.StringVar(value=self.settings.filename_template)
+        self.filename_template_entry = ctk.CTkComboBox(
+            template_row, variable=self.template_var, values=list(FILENAME_TEMPLATES),
+            font=("Consolas", 12), dropdown_font=("Consolas", 12),
+        )
+        self.filename_template_entry.grid(row=0, column=1, sticky="ew")
+        self.template_var.trace_add("write", self._on_filename_template_change)
 
-        self.filename_template_entry = ctk.CTkEntry(template_col, font=("Arial", 11))
-        self.filename_template_entry.pack(fill="x")
-        self.filename_template_entry.insert(0, self.settings.filename_template)
-        self.filename_template_entry.bind(
-            "<KeyRelease>", self._on_filename_template_change,
-        )
+        help_label = ctk.CTkLabel(template_row, text="?", width=24, cursor="hand2",
+                                  font=("Arial", 14, "bold"))
+        help_label.grid(row=0, column=2)
+        self.filename_template_hint = Tooltip(help_label, self.i18n.tr("filename_template_hint"))
 
-        self.filename_template_hint = ctk.CTkLabel(
-            template_col, text=self.i18n.tr("filename_template_hint"),
-            font=("Arial", 9), text_color="gray",
+        # Длинное имя не должно растягивать окно или сдвигать панель эффектов.
+        example = ctk.CTkFrame(template_row, height=22, width=1, fg_color="transparent")
+        example.grid(row=1, column=1, columnspan=2, sticky="ew")
+        example.pack_propagate(False)
+        self.filename_preview = ctk.CTkLabel(
+            example, text="", anchor="w", font=("Consolas", 12),
+            text_color=("#12634e", "#74d9b5"),
         )
-        self.filename_template_hint.pack(anchor="w", pady=(2, 0))
+        self.filename_preview.pack(fill="both", expand=True)
+        self.filename_tooltip = Tooltip(self.filename_preview, "")
 
         self.undo_btn = ctk.CTkButton(
             top_bar, text="↶", width=36, height=44,
@@ -295,8 +306,12 @@ class MainWindow:
         self._rebuild_icon_list()
         self._update_mode_buttons()
 
-    def _on_filename_template_change(self, event):
-        self.settings.filename_template = self.filename_template_entry.get()
+    def _on_filename_template_change(self, *_):
+        value = self.template_var.get()
+        if self.settings.filename_template != value:
+            self.settings.filename_template = value
+            self._schedule_history_snapshot()
+            self._on_preview_change()
 
     # ==================== DND ====================
 
@@ -363,8 +378,7 @@ class MainWindow:
         self.loaded_icon_paths = list(self.settings.icon_paths)
         self._rebuild_icon_list()
 
-        self.filename_template_entry.delete(0, "end")
-        self.filename_template_entry.insert(0, self.settings.filename_template)
+        self.template_var.set(self.settings.filename_template)
 
         self.preview_index = 0
 
@@ -379,7 +393,17 @@ class MainWindow:
         self.sidebar.refresh_fx_grid()
 
     def _on_preview_change(self):
-        pass
+        example = ""
+        panel = self.preview
+        if panel.rendered_specs and (self.loaded_icon_paths if self.settings.icon_mode
+                                     else self.characters_entry.get().strip()):
+            base = preview_basename(self.settings, panel.rendered_specs,
+                                    panel.rendered_size)
+            example = base + ".png"
+            if self.settings.create_rle:
+                example += "   ·   " + base + ".rle"
+        self.filename_preview.configure(text=example)
+        self.filename_tooltip.set_text(example)
 
     def _retranslate_ui(self):
         """
@@ -389,12 +413,8 @@ class MainWindow:
         """
         self.mode_text_btn.configure(text="📝 " + self.i18n.tr("text_mode"))
         self.mode_icon_btn.configure(text="🖼 " + self.i18n.tr("icon_mode"))
-        self.filename_template_label.configure(
-            text=self.i18n.tr("filename_template") + ":"
-        )
-        self.filename_template_hint.configure(
-            text=self.i18n.tr("filename_template_hint")
-        )
+        self.filename_template_label.configure(text=self.i18n.tr("filename_template"))
+        self.filename_template_hint.set_text(self.i18n.tr("filename_template_hint"))
         self.rle_check.configure(text=self.i18n.tr("create_rle"))
         self.generate_btn.configure(
             text="▶ " + self.i18n.tr("generate_images")
@@ -999,6 +1019,7 @@ class MainWindow:
 
     def _on_rle_toggle(self):
         self.settings.create_rle = self.create_rle_var.get()
+        self._on_preview_change()
         self._schedule_history_snapshot()
 
     # ==================== UNDO / REDO ====================
@@ -1056,8 +1077,7 @@ class MainWindow:
             # перезаписывало settings старым текстом из поля.
             self.characters_entry.delete(0, "end")
             self.characters_entry.insert(0, self.settings.characters)
-            self.filename_template_entry.delete(0, "end")
-            self.filename_template_entry.insert(0, self.settings.filename_template)
+            self.template_var.set(self.settings.filename_template)
             pv = self.preview
             pv.canvas_width_enabled_var.set(bool(self.settings.canvas_width_enabled))
             pv.canvas_width_entry.delete(0, "end")

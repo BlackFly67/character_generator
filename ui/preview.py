@@ -66,6 +66,8 @@ class PreviewPanel(ctk.CTkFrame):
         self.zoom = 100
         self.current_index = 0
         self._callbacks = []
+        self.rendered_specs = []
+        self.rendered_size = None
 
         self._cached_full_image = None
         self._cached_signature = None
@@ -419,6 +421,10 @@ class PreviewPanel(ctk.CTkFrame):
             self.canvas.yview_moveto(0)
 
         self._draw_zoomed()
+        self.rendered_specs = all_specs[:self.current_index + 1]
+        self.rendered_size = self._cached_full_image.size
+        for callback in self._callbacks:
+            callback()
 
     def _sync_canvas_bg(self):
         is_dark = ctk.get_appearance_mode() == "Dark"

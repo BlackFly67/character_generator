@@ -7,6 +7,8 @@ import os
 import math
 from PIL import Image, ImageDraw, ImageFont, ImageChops
 
+from constants import DEFAULT_FILENAME_TEMPLATE
+
 
 def get_color_rgb(color):
     """Преобразует цвет в RGB кортеж."""
@@ -79,16 +81,37 @@ def make_safe_filename(s: str) -> str:
     return s.strip('_')[:100].strip('_') or "empty"
 
 
-def format_filename(template, font_size, index, char):
-    """Форматирует имя файла по шаблону."""
-    safe_char = make_safe_filename(char)
-    tpl = template if template and template.strip() else "{font_size}_{index:02d}_{char}"
+class _UnicodeCodes:
+    """Форматируем каждый код отдельно, в том числе в словах и составных символах."""
+
+    def __init__(self, text, default_spec="d"):
+        self.text = text
+        self.default_spec = default_spec
+
+    def __format__(self, spec):
+        return "_".join(format(ord(ch), spec or self.default_spec) for ch in self.text) or "empty"
+
+
+def format_filename(template, font_size, index, char, *, font_path="", size=None):
+    """Форматирует имя по исходному тексту и размерам изображения до масштабирования превью."""
+    text = char or ""
+    values = dict(
+        font_size=font_size, index=index, index0=index - 1,
+        font_name=make_safe_filename(os.path.splitext(os.path.basename(font_path or ""))[0] or "default"),
+        char=make_safe_filename(text),
+        char_upper=make_safe_filename(text.upper()), char_lower=make_safe_filename(text.lower()),
+        unicode_dec=_UnicodeCodes(text), unicode_hex=_UnicodeCodes(text, "04X"),
+        unicode_hex_lower=_UnicodeCodes(text, "04x"),
+        utf8_hex=text.encode("utf-8").hex().upper() or "empty",
+    )
+    if size is not None:
+        width, height = size
+        values.update(width=width, height=height, size=f"{width}x{height}")
+    tpl = template if template and template.strip() else DEFAULT_FILENAME_TEMPLATE
     try:
-        name = tpl.format(font_size=font_size, index=index, char=safe_char)
-    except (KeyError, ValueError, IndexError):
-        name = "{font_size}_{index:02d}_{char}".format(
-            font_size=font_size, index=index, char=safe_char
-        )
+        name = tpl.format(**values)
+    except (KeyError, ValueError, IndexError, AttributeError, TypeError):
+        name = DEFAULT_FILENAME_TEMPLATE.format(**values)
     return make_safe_filename(name)
 
 

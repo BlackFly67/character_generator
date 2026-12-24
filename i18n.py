@@ -126,7 +126,7 @@ DEFAULT_LANGUAGES = {
         "font_not_found": "Font file not found, using default",
         "generation_failed": "Generation failed",
         "filename_template": "Filename template",
-        "filename_template_hint": "Placeholders: {font_size} {index} {char} (e.g. {index:03d} for 001, 002...)",
+        "filename_template_hint": "Placeholders\n{font_name}  {font_size}  {index}  {index0:02d}\n{char}  {char_upper}  {char_lower}\n{width}  {height}  {size}\n{unicode_dec}  {unicode_hex}  {unicode_hex_lower}  {utf8_hex}",
         "system_font": "Installed fonts",
         "system_font_placeholder": "Select installed font...",
         "system_font_search": "Search fonts...",
