@@ -3,7 +3,9 @@
 Константы приложения
 """
 
-APP_VERSION = "v2 6.2.0"
+from pathlib import Path
+
+APP_VERSION = "6.2.1"
 APP_NAME = "Character Image Generator"
 
 # Диапазоны значений
@@ -149,10 +151,16 @@ FONT_EXTENSIONS = (".ttf", ".otf", ".ttc", ".pfb", ".pfm", ".fon", ".fnt")
 DEFAULT_FILENAME_TEMPLATE = "{font_size}_{index:02d}_{char}"
 
 # Конфигурационные файлы
+def resource_path(name):
+    """Для чтения предпочитаем локальный файл, затем встроенный в EXE."""
+    local = Path(name)
+    return local if local.is_file() else Path(__file__).with_name(name)
+
+
 CONFIG_FILE = "config.json"
 STYLE_PRESETS_FILE = "style_presets.json"
-LANGUAGES_FILE = "languages.json"
-PATTERNS_FILE = "patterns.json"
+LANGUAGES_FILE = resource_path("languages.json")
+PATTERNS_FILE = resource_path("patterns.json")
 
 # Текст для превью
 PREVIEW_TEXT = "АаБбРр149"

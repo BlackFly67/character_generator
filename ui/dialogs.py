@@ -10,10 +10,16 @@ from tkinter import filedialog, messagebox
 from PIL import Image, ImageTk
 
 from fonts import SYSTEM_FONTS, tk_style_from_font_style
-from constants import STYLE_PRESETS_FILE, STYLE_PRESET_KEYS
+from constants import STYLE_PRESETS_FILE, STYLE_PRESET_KEYS, resource_path
 from utils import create_checkerboard_background, get_color_rgba
 from ui.widgets import ColorPickerButton
 from config import Settings
+
+
+def _read_style_presets():
+    with resource_path(STYLE_PRESETS_FILE).open(encoding="utf-8") as f:
+        return json.load(f)
+
 
 def ask_color(parent, initial_color, title, i18n):
     """
@@ -351,8 +357,7 @@ class StylePresetsDialog(ctk.CTkToplevel):
             w.destroy()
         
         try:
-            with open(STYLE_PRESETS_FILE, 'r', encoding='utf-8') as f:
-                presets = json.load(f)
+            presets = _read_style_presets()
         except Exception:
             presets = {}
         
@@ -388,8 +393,7 @@ class StylePresetsDialog(ctk.CTkToplevel):
         
         # Проверяем, существует ли пресет
         try:
-            with open(STYLE_PRESETS_FILE, 'r', encoding='utf-8') as f:
-                presets = json.load(f)
+            presets = _read_style_presets()
         except Exception:
             presets = {}
         
@@ -418,8 +422,7 @@ class StylePresetsDialog(ctk.CTkToplevel):
     def _load_preset(self, name):
         """Загружает пресет."""
         try:
-            with open(STYLE_PRESETS_FILE, 'r', encoding='utf-8') as f:
-                presets = json.load(f)
+            presets = _read_style_presets()
         except Exception:
             return
         
@@ -439,8 +442,7 @@ class StylePresetsDialog(ctk.CTkToplevel):
     def _export_preset(self, name):
         """Экспортирует пресет в файл."""
         try:
-            with open(STYLE_PRESETS_FILE, 'r', encoding='utf-8') as f:
-                presets = json.load(f)
+            presets = _read_style_presets()
         except Exception:
             return
         
@@ -521,8 +523,7 @@ class StylePresetsDialog(ctk.CTkToplevel):
             return
         
         try:
-            with open(STYLE_PRESETS_FILE, 'r', encoding='utf-8') as f:
-                presets = json.load(f)
+            presets = _read_style_presets()
         except Exception:
             presets = {}
         
@@ -549,8 +550,7 @@ class StylePresetsDialog(ctk.CTkToplevel):
             return
         
         try:
-            with open(STYLE_PRESETS_FILE, 'r', encoding='utf-8') as f:
-                presets = json.load(f)
+            presets = _read_style_presets()
         except Exception:
             return
         

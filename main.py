@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Character Image Generator v6.2
+Character Image Generator v6.2.1
 Главная точка входа
 """
 
@@ -14,8 +14,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import customtkinter as ctk
 from ui.main_window import MainWindow
 from config import Settings
-from i18n import I18n
 from constants import APP_VERSION, DEFAULT_CONFIG
+
+__version__ = APP_VERSION
 
 
 def main():
