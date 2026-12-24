@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT))
 
 from constants import APP_NAME, APP_VERSION
 
+AUTHOR = "BlackFly67"
+
 
 def write_version_file(path, filename):
     from PyInstaller.utils.win32.versioninfo import (
@@ -24,8 +26,11 @@ def write_version_file(path, filename):
         ffi=FixedFileInfo(filevers=version, prodvers=version),
         kids=[
             StringFileInfo([StringTable("040904B0", [
+                StringStruct("Author", AUTHOR),
+                StringStruct("CompanyName", AUTHOR),
                 StringStruct("FileDescription", APP_NAME),
                 StringStruct("FileVersion", APP_VERSION),
+                StringStruct("LegalCopyright", AUTHOR),
                 StringStruct("OriginalFilename", filename),
                 StringStruct("ProductName", APP_NAME),
                 StringStruct("ProductVersion", APP_VERSION),
@@ -58,10 +63,32 @@ def main():
         args += ["--icon", opts["icon_file"]]
     for resource in ("languages.json", "patterns.json", "style_presets.json"):
         args += ["--add-data", f"{ROOT / resource}{os.pathsep}."]
+    args += ["--hidden-import", "secrets"]
     for module in (
         "matplotlib", "scipy", "pandas", "cv2", "IPython", "PyQt5", "PyQt6",
         "PySide2", "PySide6", "setuptools", "pip", "pytest", "numpy.testing",
         "numpy.f2py", "pydoc_data", "PIL.ImageQt", "ssl", "_ssl", "_hashlib",
+        "PIL.AvifImagePlugin", "PIL.BlpImagePlugin", "PIL.BufrStubImagePlugin",
+        "PIL.CurImagePlugin", "PIL.DcxImagePlugin", "PIL.DdsImagePlugin",
+        "PIL.EpsImagePlugin", "PIL.FitsImagePlugin", "PIL.FliImagePlugin",
+        "PIL.FpxImagePlugin", "PIL.FtexImagePlugin", "PIL.GbrImagePlugin",
+        "PIL.GribStubImagePlugin", "PIL.Hdf5StubImagePlugin",
+        "PIL.IcnsImagePlugin", "PIL.IcoImagePlugin", "PIL.ImImagePlugin",
+        "PIL.ImtImagePlugin", "PIL.IptcImagePlugin", "PIL.Jpeg2KImagePlugin",
+        "PIL.McIdasImagePlugin", "PIL.MicImagePlugin", "PIL.MpegImagePlugin",
+        "PIL.MspImagePlugin", "PIL.PalmImagePlugin",
+        "PIL.PcdImagePlugin", "PIL.PcxImagePlugin", "PIL.PdfImagePlugin",
+        "PIL.PixarImagePlugin", "PIL.PpmImagePlugin", "PIL.PsdImagePlugin",
+        "PIL.QoiImagePlugin", "PIL.SgiImagePlugin", "PIL.SpiderImagePlugin",
+        "PIL.SunImagePlugin", "PIL.TgaImagePlugin", "PIL.WmfImagePlugin",
+        "PIL.XVThumbImagePlugin", "PIL.XbmImagePlugin", "PIL.XpmImagePlugin",
+        "PIL.ImageShow", "PIL.ImageWin",
+        "numpy.fft", "numpy.polynomial", "numpy.ma", "numpy.rec",
+        "numpy.char", "numpy.strings", "numpy._core._multiarray_tests",
+        "asyncio", "multiprocessing", "concurrent", "email", "http",
+        "urllib", "xml", "xmlrpc", "html", "_pyrepl", "pydoc", "pdb",
+        "unittest", "doctest", "ftplib", "imaplib", "poplib", "smtplib",
+        "nntplib", "telnetlib",
     ):
         args += ["--exclude-module", module]
 

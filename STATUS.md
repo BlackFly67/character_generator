@@ -1,6 +1,6 @@
-Updated: 2026-12-24 12:58 MSK
-Turn: 12
-Done: Версия 6.2.2. Добавлены 10 полей для имён, 12 готовых шаблонов, редактируемый список и предпросмотр PNG/RLE. Прошли 10 тестов и проверка скрытого окна. У собранного EXE подтверждены FileVersion и ProductVersion 6.2.2.
-Active files: constants.py, main.py, utils.py, render/export.py, ui/main_window.py, ui/preview.py, languages.json, i18n.py, tests/test_rle_export.py, dist/CharacterGenerator-6.2.2.exe
-Open issues: Проверка окна выполнялась из исходников. Сам EXE не запускался. Локальные настройки пользователя в config.json оставлены без изменений.
-Next step: Обсудить приоритеты улучшений генератора. Реализация не начата.
+Updated: 2026-12-24 15:44 MSK
+Turn: 15
+Done: Исправлены иконка глитча и превью в EXE: возвращён PIL.ImageStat (нужен ImageEnhance для FX-иконок) и добавлен --hidden-import secrets (нужен numpy.random.RandomState в glitch). EXE 6.2.2 пересобран (onefile + UPX): 16 880 261 байт (16,10 МиБ; было 20 432 325), авторство BlackFly67 в свойствах. В архиве подтверждены secrets, PIL.ImageStat, PIL.ImageEnhance; debug-сборка с glitch_enabled=true отработала 9 с без ошибок в stderr; 10 тестов проходят.
+Active files: tools/build_exe.py, dist/CharacterGenerator-6.2.2.exe, STATUS.md
+Open issues: Поддерживаются только PNG/BMP/GIF/JPEG/WebP; при добавлении форматов обновить список исключений Pillow. Локальный config.json имеет локальные правки (glitch_enabled=true, text_font_size=382) после запусков — не откатывался.
+Next step: Передать EXE пользователю; при необходимости собрать ещё компактнее за счёт отказа от numpy.random или неиспользуемых Tcl-кодировок.
