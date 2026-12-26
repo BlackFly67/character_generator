@@ -12,12 +12,15 @@
 
 import hashlib
 import json
+import math
+import os
+import time
 import tkinter as tk
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageFont
 
 from constants import PREVIEW_TEXT
-from utils import parse_characters, create_checkerboard_background
+from utils import parse_characters, create_checkerboard_background, get_color_rgba
 from render.composer import (
     CharSpec, compose_full, compute_batch_geometry,
 )
@@ -56,6 +59,229 @@ SIGNATURE_KEYS = [
 ]
 
 
+GRID_COLUMNS = 5
+GRID_TILE_W = 146
+GRID_TILE_H = 180
+GRID_PREVIEW_H = 108
+GRID_GAP = 8
+GRID_PAD = 10
+
+DEFAULT_STRING_PREVIEW = '10:08:35'
+STRING_SPACING_MIN = -500
+STRING_SPACING_MAX = 500
+
+
+def _grid_font(size, bold=False):
+    try:
+        name = 'arialbd.ttf' if bold else 'arial.ttf'
+        return ImageFont.truetype(name, size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def _fit_grid_text(draw, text, font, max_width):
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    short = text
+    while short and draw.textlength(short + '…', font=font) > max_width:
+        short = short[:-1]
+    return (short + '…') if short else '…'
+
+
+def _draw_centered_text(draw, x_center, y, text, font, fill):
+    box = draw.textbbox((0, 0), text, font=font)
+    width = box[2] - box[0]
+    draw.text((x_center - width / 2 - box[0], y - box[1]), text,
+              fill=fill, font=font)
+
+
+def render_grid_sheet(entries, selected_index, clipped_text, error_text,
+                      dark=True):
+    # Собирает контактный лист 5 колонок и координаты плиток для кликов.
+    entries = list(entries) or [{'image': None, 'label': '', 'clipped': False}]
+    rows = max(1, math.ceil(len(entries) / GRID_COLUMNS))
+    sheet_w = GRID_PAD * 2 + GRID_COLUMNS * GRID_TILE_W + (GRID_COLUMNS - 1) * GRID_GAP
+    sheet_h = GRID_PAD * 2 + rows * GRID_TILE_H + (rows - 1) * GRID_GAP
+
+    sheet_bg = '#1a1a1a' if dark else '#e5e5e5'
+    tile_bg = '#252525' if dark else '#f7f7f7'
+    border = '#4a4a4a' if dark else '#b8b8b8'
+    text_color = '#e8e8e8' if dark else '#222222'
+    muted = '#9e9e9e' if dark else '#666666'
+    accent = '#5b9bd5' if dark else '#1f538d'
+    danger = '#ef5350' if dark else '#c62828'
+
+    header_font = _grid_font(10, bold=True)
+    size_font = _grid_font(10)
+    status_font = _grid_font(9, bold=True)
+    placeholder_font = _grid_font(20, bold=True)
+
+    sheet = Image.new('RGBA', (sheet_w, sheet_h), sheet_bg)
+    draw = ImageDraw.Draw(sheet)
+    inner_w = GRID_TILE_W - 16
+    checker = create_checkerboard_background(inner_w, GRID_PREVIEW_H, 6)
+    cells = []
+
+    for idx, entry in enumerate(entries):
+        row, col = divmod(idx, GRID_COLUMNS)
+        tx = GRID_PAD + col * (GRID_TILE_W + GRID_GAP)
+        ty = GRID_PAD + row * (GRID_TILE_H + GRID_GAP)
+        x1 = tx + GRID_TILE_W - 1
+        y1 = ty + GRID_TILE_H - 1
+        cells.append((tx, ty, tx + GRID_TILE_W, ty + GRID_TILE_H))
+
+        draw.rounded_rectangle([tx, ty, x1, y1], radius=8,
+                               fill=tile_bg, outline=border, width=1)
+
+        label = _fit_grid_text(draw, str(entry.get('label', '')),
+                               header_font, GRID_TILE_W - 18)
+        draw.text((tx + 9, ty + 7), label, fill=text_color, font=header_font)
+
+        image = entry.get('image')
+        clipped = bool(entry.get('clipped'))
+        has_error = bool(entry.get('error'))
+        px = tx + 8
+        py = ty + 25
+
+        if image is not None:
+            preview = checker.copy()
+            scale = min(inner_w / max(1, image.width),
+                        GRID_PREVIEW_H / max(1, image.height))
+            nw = max(1, int(round(image.width * scale)))
+            nh = max(1, int(round(image.height * scale)))
+            thumb = image.convert('RGBA')
+            if thumb.size != (nw, nh):
+                thumb = thumb.resize((nw, nh), Image.Resampling.LANCZOS)
+            preview.alpha_composite(thumb, ((inner_w - nw) // 2,
+                                            (GRID_PREVIEW_H - nh) // 2))
+            sheet.alpha_composite(preview, (px, py))
+            _draw_centered_text(
+                draw, tx + GRID_TILE_W / 2, py + GRID_PREVIEW_H + 5,
+                f'{image.width} × {image.height} px', size_font, text_color,
+            )
+            if clipped:
+                _draw_centered_text(
+                    draw, tx + GRID_TILE_W / 2, py + GRID_PREVIEW_H + 23,
+                    '! ' + clipped_text, status_font, danger,
+                )
+        elif has_error:
+            _draw_centered_text(
+                draw, tx + GRID_TILE_W / 2, py + GRID_PREVIEW_H / 2 - 8,
+                error_text, status_font, danger,
+            )
+        else:
+            _draw_centered_text(
+                draw, tx + GRID_TILE_W / 2, py + GRID_PREVIEW_H / 2 - 14,
+                '…', placeholder_font, muted,
+            )
+
+        if idx == selected_index:
+            draw.rounded_rectangle([tx, ty, x1, y1], radius=8,
+                                   outline=accent, width=3)
+        if clipped or has_error:
+            inset = 4 if idx == selected_index else 1
+            draw.rounded_rectangle(
+                [tx + inset, ty + inset, x1 - inset, y1 - inset],
+                radius=max(2, 8 - inset), outline=danger, width=2,
+            )
+
+    return sheet, cells
+
+
+def _string_hint_image(text, dark, width=420, height=96):
+    bg = '#1a1a1a' if dark else '#e5e5e5'
+    fg = '#aaaaaa' if dark else '#555555'
+    image = Image.new('RGBA', (width, height), bg)
+    draw = ImageDraw.Draw(image)
+    font = _grid_font(14)
+    _draw_centered_text(draw, width / 2, height / 2 - 8,
+                        text, font, fg)
+    return image
+
+
+def _string_glyph_piece(result):
+    image = result.get('image') if result else None
+    if image is None:
+        return None
+    image = image.convert('RGBA')
+    alpha_bbox = image.getchannel('A').getbbox()
+    if alpha_bbox is None:
+        return None
+    full_bbox = (0, 0, image.width, image.height)
+    if alpha_bbox != full_bbox:
+        return image.crop(alpha_bbox), alpha_bbox[1], image.height
+    return image, 0, image.height
+
+
+def render_string_preview(text, glyph_results, spacing, transparent_background,
+                          background_color, dark, empty_text):
+    # Собирает строку из готовых изображений символов, сохраняя общую
+    # базовую линию. У прозрачных глифов поля обрезаются по alpha-bbox,
+    # поэтому интервал задаётся между видимыми частями изображений.
+    empty = not text or not text.strip()
+    sheet_bg = '#1a1a1a' if dark else '#e5e5e5'
+    text_color = '#e8e8e8' if dark else '#222222'
+    muted = '#9e9e9e' if dark else '#666666'
+
+    if empty:
+        image = _string_hint_image(empty_text, dark)
+        draw = ImageDraw.Draw(image)
+        _draw_centered_text(draw, image.width / 2, 20,
+                            DEFAULT_STRING_PREVIEW, _grid_font(20, bold=True),
+                            text_color)
+        return image
+
+    pieces = {}
+    max_height = 0
+    for ch in text:
+        if ch.isspace() or ch in pieces:
+            continue
+        piece = _string_glyph_piece(glyph_results.get(ch))
+        if piece is not None:
+            pieces[ch] = piece
+            max_height = max(max_height, piece[2])
+
+    if not pieces:
+        return _string_hint_image('…', dark, width=240)
+
+    cursor = 0.0
+    min_x = 0.0
+    max_x = 0.0
+    placements = []
+    space_advance = max(6, int(round(max_height * 0.28)))
+
+    for ch in text:
+        if ch.isspace():
+            cursor += space_advance + spacing
+            continue
+        piece = pieces.get(ch)
+        if piece is None:
+            continue
+        crop, top, _ = piece
+        x = cursor
+        placements.append((crop, x, top))
+        min_x = min(min_x, x)
+        max_x = max(max_x, x + crop.width)
+        cursor += crop.width + spacing
+
+    if not placements:
+        return _string_hint_image('…', dark, width=240)
+
+    pad = 10
+    out_w = max(1, int(round(max_x - min_x)) + pad * 2)
+    out_h = max(1, int(max_height) + pad * 2)
+    if transparent_background:
+        bg = (0, 0, 0, 0)
+    else:
+        bg = get_color_rgba(background_color or sheet_bg)
+    result = Image.new('RGBA', (out_w, out_h), bg)
+    for crop, x, top in placements:
+        dest_x = int(round(x - min_x)) + pad
+        dest_y = int(top) + pad
+        result.alpha_composite(crop, (dest_x, dest_y))
+    return result
+
+
 class PreviewPanel(ctk.CTkFrame):
     def __init__(self, parent, settings, i18n, main_window):
         super().__init__(parent)
@@ -65,6 +291,7 @@ class PreviewPanel(ctk.CTkFrame):
 
         self.zoom = 100
         self.current_index = 0
+        self.view_mode = 'single'
         self._callbacks = []
         self.rendered_specs = []
         self.rendered_size = None
@@ -73,9 +300,35 @@ class PreviewPanel(ctk.CTkFrame):
         self._cached_signature = None
         self._cached_is_transparent_bg = False
 
+        self._grid_signature = None
+        self._grid_all_specs = []
+        self._grid_results = []
+        self._grid_batch_geom = None
+        self._grid_next_index = 0
+        self._grid_render_job = None
+        self._grid_render_token = 0
+        self._grid_sheet_image = None
+        self._grid_sheet_key = None
+        self._grid_cells = []
+
+        self.string_spacing = 0
+        self._string_signature = None
+        self._string_raw = ''
+        self._string_results = {}
+        self._string_pending = []
+        self._string_next_index = 0
+        self._string_specs = {}
+        self._string_batch_geom = None
+        self._string_render_job = None
+        self._string_render_token = 0
+        self._string_image = None
+        self._string_assembly_key = None
+
         self._display_photo = None
         self._canvas_img_id = None
         self._drag_start = None
+        self._drag_moved = False
+        self._display_origin = (0, 0)
         self._display_size = (0, 0)
 
         self._render_job = None
@@ -90,6 +343,14 @@ class PreviewPanel(ctk.CTkFrame):
     def add_callback(self, callback):
         self._callbacks.append(callback)
 
+    def _view_mode_label(self, mode):
+        key = {
+            'single': 'preview_single',
+            'grid': 'preview_grid',
+            'string': 'preview_string',
+        }.get(mode, 'preview_single')
+        return self.i18n.tr(key)
+
     def retranslate(self):
         """
         Обновить i18n-тексты внутри панели превью при смене языка
@@ -99,6 +360,21 @@ class PreviewPanel(ctk.CTkFrame):
         self.canvas_width_check.configure(
             text=self.i18n.tr("canvas_width_delta")
         )
+
+        values = [
+            self._view_mode_label('single'),
+            self._view_mode_label('grid'),
+            self._view_mode_label('string'),
+        ]
+        self.view_mode_switch.configure(values=values)
+        mode_index = {'single': 0, 'grid': 1, 'string': 2}
+        self.view_mode_switch.set(values[mode_index.get(self.view_mode, 0)])
+        self.string_text_label.configure(text=self.i18n.tr('preview_string_text'))
+        self.string_spacing_label.configure(
+            text=self.i18n.tr('preview_string_spacing')
+        )
+        self._grid_sheet_key = None
+        self._string_assembly_key = None
 
     # ============================================================
     #  Виджеты
@@ -131,8 +407,23 @@ class PreviewPanel(ctk.CTkFrame):
         ctk.CTkLabel(zoom_frame, text="%",
                      font=("Arial", 11)).pack(side="left")
 
+        self.view_mode_switch = ctk.CTkSegmentedButton(
+            toolbar,
+            values=[
+                self.i18n.tr("preview_single"),
+                self.i18n.tr("preview_grid"),
+                self.i18n.tr("preview_string"),
+            ],
+            command=self._on_view_mode_change,
+            height=28,
+            font=("Arial", 12),
+        )
+        self.view_mode_switch.set(self.i18n.tr("preview_single"))
+        self.view_mode_switch.pack(side="left", padx=(16, 0))
+
         nav = ctk.CTkFrame(toolbar, fg_color="transparent")
         nav.pack(side="right")
+        self.nav_frame = nav
 
         ctk.CTkButton(nav, text="◀", width=32, height=26,
                       font=("Arial", 12, "bold"),
@@ -145,6 +436,44 @@ class PreviewPanel(ctk.CTkFrame):
         ctk.CTkButton(nav, text="▶", width=32, height=26,
                       font=("Arial", 12, "bold"),
                       command=self._next).pack(side="left", padx=(6, 0))
+
+        # --- Панель режима «Строка» (показывается только для него) ---
+        self.string_controls = ctk.CTkFrame(self, fg_color="transparent")
+        self.string_text_label = ctk.CTkLabel(
+            self.string_controls, text=self.i18n.tr("preview_string_text"),
+            font=("Arial", 12, "bold"),
+        )
+        self.string_text_label.pack(side="left", padx=(0, 6))
+        self.string_entry = ctk.CTkEntry(
+            self.string_controls, font=("Arial", 13), height=30,
+        )
+        self.string_entry.insert(0, DEFAULT_STRING_PREVIEW)
+        self.string_entry.pack(side="left", fill="x", expand=True)
+        self.string_entry.bind("<KeyRelease>", self._on_string_text_change)
+
+        self.string_spacing_label = ctk.CTkLabel(
+            self.string_controls, text=self.i18n.tr("preview_string_spacing"),
+            font=("Arial", 12, "bold"),
+        )
+        self.string_spacing_label.pack(side="left", padx=(14, 6))
+        self.string_spacing_entry = ctk.CTkEntry(
+            self.string_controls, width=58, height=30,
+        )
+        self.string_spacing_entry.insert(0, str(self.string_spacing))
+        self.string_spacing_entry.pack(side="left")
+        self.string_spacing_entry.bind("<KeyRelease>",
+                                       self._on_string_spacing_entry)
+        self.string_spacing_slider = WheelSlider(
+            self.string_controls,
+            from_=STRING_SPACING_MIN, to=STRING_SPACING_MAX,
+            number_of_steps=STRING_SPACING_MAX - STRING_SPACING_MIN,
+            width=150, wheel_step=5,
+            command=self._on_string_spacing_slider,
+        )
+        self.string_spacing_slider.pack(side="left", padx=(8, 0))
+        self.string_spacing_slider.set(self.string_spacing)
+        ctk.CTkLabel(self.string_controls, text="px",
+                     font=("Arial", 10)).pack(side="left", padx=(4, 0))
 
         # --- Область превью (canvas + скроллбары) ---
         self.center_frame = ctk.CTkFrame(
@@ -261,6 +590,74 @@ class PreviewPanel(ctk.CTkFrame):
         self.update()
 
     # ============================================================
+    #  Режим предпросмотра
+    # ============================================================
+
+    def _on_view_mode_change(self, value):
+        labels = {
+            self._view_mode_label(mode): mode
+            for mode in ('single', 'grid', 'string')
+        }
+        new_mode = labels.get(value, 'single')
+        if new_mode == 'string' and self.settings.icon_mode:
+            new_mode = 'single'
+        if new_mode == self.view_mode:
+            self.view_mode_switch.set(self._view_mode_label(self.view_mode))
+            return
+        if self.view_mode == 'grid' and new_mode != 'grid':
+            self._cancel_grid_render()
+        if self.view_mode == 'string' and new_mode != 'string':
+            self._cancel_string_render()
+        if new_mode == 'single':
+            self._cancel_grid_render()
+        self.view_mode = new_mode
+        self.view_mode_switch.set(self._view_mode_label(self.view_mode))
+        self._sync_view_controls()
+        self.canvas.xview_moveto(0)
+        self.canvas.yview_moveto(0)
+        self.update()
+
+    def _sync_view_controls(self):
+        if self.view_mode == 'string':
+            if not self.string_controls.winfo_ismapped():
+                self.string_controls.pack(
+                    fill='x', padx=15, pady=(0, 5), before=self.center_frame
+                )
+            if self.nav_frame.winfo_ismapped():
+                self.nav_frame.pack_forget()
+        else:
+            if self.string_controls.winfo_ismapped():
+                self.string_controls.pack_forget()
+            if not self.nav_frame.winfo_ismapped():
+                self.nav_frame.pack(side='right')
+
+    def _on_string_text_change(self, event=None):
+        self.update()
+
+    def _on_string_spacing_slider(self, value):
+        val = max(STRING_SPACING_MIN,
+                  min(STRING_SPACING_MAX, int(round(value))))
+        self.string_spacing = val
+        self.string_spacing_entry.delete(0, 'end')
+        self.string_spacing_entry.insert(0, str(val))
+        self._string_assembly_key = None
+        self.update()
+
+    def _on_string_spacing_entry(self, event=None):
+        try:
+            val = int(self.string_spacing_entry.get().strip())
+        except ValueError:
+            return
+        val = max(STRING_SPACING_MIN, min(STRING_SPACING_MAX, val))
+        if self.string_spacing_entry.get() != str(val):
+            self.string_spacing_entry.delete(0, 'end')
+            self.string_spacing_entry.insert(0, str(val))
+        self.string_spacing = val
+        self.string_spacing_slider.set(val)
+        self._string_assembly_key = None
+        self.update()
+
+    # ============================================================
     #  Навигация
     # ============================================================
 
@@ -305,14 +702,45 @@ class PreviewPanel(ctk.CTkFrame):
     # ============================================================
 
     def _on_drag_start(self, event):
+        self._drag_start = (event.x, event.y)
+        self._drag_moved = False
         self.canvas.scan_mark(event.x, event.y)
-        self.canvas.configure(cursor="fleur")
 
     def _on_drag_move(self, event):
+        if self._drag_start is None:
+            return
+        if not self._drag_moved:
+            dx = abs(event.x - self._drag_start[0])
+            dy = abs(event.y - self._drag_start[1])
+            if dx <= 3 and dy <= 3:
+                return
+            self._drag_moved = True
+            self.canvas.configure(cursor="fleur")
         self.canvas.scan_dragto(event.x, event.y, gain=1)
 
     def _on_drag_end(self, event):
+        was_click = self._drag_start is not None and not self._drag_moved
+        self._drag_start = None
+        self._drag_moved = False
         self.canvas.configure(cursor="")
+        if was_click and self.view_mode == "grid":
+            self._select_grid_at(event.x, event.y)
+
+    def _select_grid_at(self, x, y):
+        if self._grid_sheet_image is None or not self._grid_cells:
+            return
+        zoom = max(0.01, self.zoom / 100.0)
+        origin_x, origin_y = self._display_origin
+        sheet_x = (self.canvas.canvasx(x) - origin_x) / zoom
+        sheet_y = (self.canvas.canvasy(y) - origin_y) / zoom
+        for idx, (x0, y0, x1, y1) in enumerate(self._grid_cells):
+            if x0 <= sheet_x <= x1 and y0 <= sheet_y <= y1:
+                self.current_index = idx
+                self._cancel_grid_render()
+                self.view_mode = 'single'
+                self.view_mode_switch.set(self.i18n.tr('preview_single'))
+                self.update()
+                return
 
     def _on_wheel(self, event):
         if event.state & 0x0004:
@@ -400,6 +828,18 @@ class PreviewPanel(ctk.CTkFrame):
         return hashlib.md5(s.encode("utf-8")).hexdigest()
 
     def _render_preview(self):
+        if self.view_mode == 'string':
+            if self.settings.icon_mode:
+                self._cancel_string_render()
+                self.view_mode = 'single'
+                self.view_mode_switch.set(self._view_mode_label('single'))
+                self._sync_view_controls()
+            else:
+                self._render_string()
+                return
+        if self.view_mode == 'grid':
+            self._render_grid()
+            return
         all_specs = self._get_all_specs()
         total = len(all_specs)
         self.current_index %= total
@@ -426,6 +866,325 @@ class PreviewPanel(ctk.CTkFrame):
         for callback in self._callbacks:
             callback()
 
+    def _grid_signature_for(self, specs):
+        d = {k: getattr(self.settings, k, None) for k in SIGNATURE_KEYS}
+        d["_grid_specs"] = [
+            (s.text, s.icon_path, s.index) for s in specs
+        ]
+        d["_view_mode"] = "grid"
+        raw = json.dumps(d, sort_keys=True, default=str)
+        return hashlib.md5(raw.encode("utf-8")).hexdigest()
+
+    def _cancel_grid_render(self):
+        self._grid_render_token += 1
+        if self._grid_render_job is not None:
+            try:
+                self.after_cancel(self._grid_render_job)
+            except Exception:
+                pass
+            self._grid_render_job = None
+
+    def _grid_entry_label(self, spec):
+        if spec.icon_path:
+            display = os.path.basename(spec.icon_path)
+        else:
+            display = spec.text or ""
+            if len(display) == 1 and display.isspace():
+                display = f"U+{ord(display):04X}"
+        return f"#{spec.index}  {display}"
+
+    def _render_grid(self):
+        all_specs = self._get_all_specs()
+        total = len(all_specs)
+        self.current_index %= total
+        self.index_label.configure(text=f"{self.current_index + 1}/{total}")
+        sig = self._grid_signature_for(all_specs)
+
+        if sig != self._grid_signature or len(self._grid_results) != total:
+            self._cancel_grid_render()
+            self._grid_signature = sig
+            self._grid_all_specs = all_specs
+            self._grid_results = [None] * total
+            self._grid_batch_geom = (
+                None if self.settings.icon_mode
+                else compute_batch_geometry(all_specs, self.settings)
+            )
+            self._grid_next_index = 0
+            self._grid_sheet_image = None
+            self._grid_sheet_key = None
+            self._canvas_img_id = None
+            self._ensure_grid_sheet()
+            self._draw_zoomed()
+            self._publish_grid_state(all_specs)
+            self._start_grid_chunk()
+            return
+
+        self._grid_all_specs = all_specs
+        self._ensure_grid_sheet()
+        self._draw_zoomed()
+        self._publish_grid_state(all_specs)
+        if (self._grid_next_index < total
+                and self._grid_render_job is None
+                and any(r is None for r in self._grid_results)):
+            self._start_grid_chunk()
+
+    def _start_grid_chunk(self):
+        token = self._grid_render_token
+        self._grid_render_job = self.after(
+            1, lambda: self._render_grid_chunk(token)
+        )
+
+    def _render_grid_chunk(self, token):
+        self._grid_render_job = None
+        if token != self._grid_render_token:
+            return
+        try:
+            if not self.winfo_exists():
+                return
+        except Exception:
+            return
+
+        total = len(self._grid_results)
+        started = time.perf_counter()
+        while self._grid_next_index < total:
+            idx = self._grid_next_index
+            spec = self._grid_all_specs[idx]
+            try:
+                if self._grid_batch_geom is None:
+                    img, info = compose_full(
+                        spec, self.settings, return_info=True
+                    )
+                else:
+                    img, info = compose_full(
+                        spec, self.settings, geom=self._grid_batch_geom,
+                        return_info=True,
+                    )
+                self._grid_results[idx] = {
+                    "image": img,
+                    "clipped": bool(info.get("clipped")),
+                    "error": False,
+                }
+            except Exception as e:
+                print(f"Preview grid error [{spec.index}]: {e}")
+                self._grid_results[idx] = {
+                    "image": None, "clipped": False, "error": True,
+                }
+            self._grid_next_index += 1
+            if time.perf_counter() - started >= 0.06:
+                break
+
+        self._ensure_grid_sheet()
+        if self.view_mode == 'grid':
+            self._draw_zoomed()
+            self._publish_grid_state(self._grid_all_specs)
+        if self._grid_next_index < total:
+            self._start_grid_chunk()
+
+    def _ensure_grid_sheet(self):
+        if not self._grid_results:
+            return
+        completed = sum(1 for r in self._grid_results if r is not None)
+        lang = getattr(self.i18n, 'current_lang', self.settings.language)
+        key = (
+            self._grid_signature, self.current_index,
+            ctk.get_appearance_mode(), lang, completed,
+            len(self._grid_results),
+        )
+        if key == self._grid_sheet_key and self._grid_sheet_image is not None:
+            return
+
+        entries = []
+        for spec, result in zip(self._grid_all_specs, self._grid_results):
+            entry = {'label': self._grid_entry_label(spec)}
+            if result is None:
+                entry.update({'image': None, 'clipped': False, 'error': False})
+            else:
+                entry.update(result)
+            entries.append(entry)
+
+        sheet, cells = render_grid_sheet(
+            entries,
+            self.current_index,
+            self.i18n.tr('preview_clipped'),
+            self.i18n.tr('error'),
+            dark=ctk.get_appearance_mode() == 'Dark',
+        )
+        self._grid_sheet_image = sheet
+        self._grid_cells = cells
+        self._grid_sheet_key = key
+
+    def _publish_grid_state(self, all_specs):
+        size = None
+        result = (self._grid_results[self.current_index]
+                  if self.current_index < len(self._grid_results) else None)
+        if result and result.get('image') is not None:
+            size = result['image'].size
+        elif self._grid_batch_geom is not None:
+            size = (self._grid_batch_geom.canvas_w,
+                    self._grid_batch_geom.canvas_h)
+        else:
+            try:
+                geom = compute_batch_geometry(
+                    [all_specs[self.current_index]], self.settings
+                )
+                size = (geom.canvas_w, geom.canvas_h)
+            except Exception:
+                size = None
+
+        self.rendered_specs = all_specs[:self.current_index + 1]
+        self.rendered_size = size
+        for callback in self._callbacks:
+            callback()
+
+    def _cancel_string_render(self):
+        self._string_render_token += 1
+        if self._string_render_job is not None:
+            try:
+                self.after_cancel(self._string_render_job)
+            except Exception:
+                pass
+            self._string_render_job = None
+
+    def _string_signature_for(self, union_specs, needed_chars):
+        d = {k: getattr(self.settings, k, None) for k in SIGNATURE_KEYS}
+        d['_string_chars'] = sorted(needed_chars)
+        d['_string_specs'] = [
+            (s.text, s.icon_path, s.index) for s in union_specs
+        ]
+        raw = json.dumps(d, sort_keys=True, default=str)
+        return hashlib.md5(raw.encode('utf-8')).hexdigest()
+
+    def _render_string(self):
+        raw = self.string_entry.get() if hasattr(self, 'string_entry') else ''
+        needed = []
+        for ch in raw:
+            if not ch.isspace() and ch not in needed:
+                needed.append(ch)
+
+        base_specs = self._get_all_specs()
+        by_text = {}
+        for spec in base_specs:
+            if spec.text is not None and spec.text not in by_text:
+                by_text[spec.text] = spec
+
+        missing_specs = []
+        for ch in needed:
+            if ch not in by_text:
+                spec = CharSpec(
+                    text=ch,
+                    index=len(base_specs) + len(missing_specs) + 1,
+                )
+                by_text[ch] = spec
+                missing_specs.append(spec)
+        union_specs = list(base_specs) + missing_specs
+        sig = self._string_signature_for(union_specs, needed)
+        self._string_raw = raw
+
+        if sig != self._string_signature:
+            self._cancel_string_render()
+            self._string_signature = sig
+            self._string_results = {}
+            self._string_pending = list(needed)
+            self._string_next_index = 0
+            self._string_specs = {ch: by_text[ch] for ch in needed}
+            self._string_batch_geom = compute_batch_geometry(
+                union_specs, self.settings
+            )
+            self._string_image = None
+            self._string_assembly_key = None
+            self._canvas_img_id = None
+            self._ensure_string_image()
+            self._draw_zoomed()
+            self._publish_string_state()
+            if self._string_pending:
+                self._start_string_chunk()
+            return
+
+        self._string_specs = {ch: by_text[ch] for ch in needed}
+        self._ensure_string_image()
+        self._draw_zoomed()
+        self._publish_string_state()
+        if (self._string_next_index < len(self._string_pending)
+                and self._string_render_job is None):
+            self._start_string_chunk()
+
+    def _start_string_chunk(self):
+        token = self._string_render_token
+        self._string_render_job = self.after(
+            1, lambda: self._render_string_chunk(token)
+        )
+
+    def _render_string_chunk(self, token):
+        self._string_render_job = None
+        if token != self._string_render_token:
+            return
+        try:
+            if not self.winfo_exists():
+                return
+        except Exception:
+            return
+
+        started = time.perf_counter()
+        total = len(self._string_pending)
+        while self._string_next_index < total:
+            ch = self._string_pending[self._string_next_index]
+            spec = self._string_specs[ch]
+            try:
+                img, info = compose_full(
+                    spec, self.settings, geom=self._string_batch_geom,
+                    return_info=True,
+                )
+                self._string_results[ch] = {
+                    'image': img,
+                    'clipped': bool(info.get('clipped')),
+                    'error': False,
+                }
+            except Exception as e:
+                print(f"Preview string error [{ch!r}]: {e}")
+                self._string_results[ch] = {
+                    'image': None, 'clipped': False, 'error': True,
+                }
+            self._string_next_index += 1
+            if time.perf_counter() - started >= 0.06:
+                break
+
+        self._string_assembly_key = None
+        if self.view_mode == 'string':
+            self._ensure_string_image()
+            self._draw_zoomed()
+            self._publish_string_state()
+        if self._string_next_index < total:
+            self._start_string_chunk()
+
+    def _ensure_string_image(self):
+        dark = ctk.get_appearance_mode() == 'Dark'
+        lang = getattr(self.i18n, 'current_lang', self.settings.language)
+        key = (
+            self._string_signature, self._string_raw, self.string_spacing,
+            self.settings.transparent_background,
+            self.settings.background_color, dark, lang,
+            len(self._string_results),
+        )
+        if key == self._string_assembly_key and self._string_image is not None:
+            return
+        self._string_image = render_string_preview(
+            self._string_raw,
+            self._string_results,
+            self.string_spacing,
+            self.settings.transparent_background,
+            self.settings.background_color,
+            dark,
+            self.i18n.tr('preview_string_empty'),
+        )
+        self._string_assembly_key = key
+        self._cached_is_transparent_bg = self.settings.transparent_background
+
+    def _publish_string_state(self):
+        self.rendered_specs = []
+        self.rendered_size = None
+        for callback in self._callbacks:
+            callback()
+
     def _sync_canvas_bg(self):
         is_dark = ctk.get_appearance_mode() == "Dark"
         bg_color = "#1a1a1a" if is_dark else "#e5e5e5"
@@ -444,13 +1203,26 @@ class PreviewPanel(ctk.CTkFrame):
             pass
 
     def _draw_zoomed(self):
-        if self._cached_full_image is None:
+        is_grid = self.view_mode == 'grid'
+        if is_grid:
+            full = self._grid_sheet_image
+        elif self.view_mode == 'string':
+            full = self._string_image
+        else:
+            full = self._cached_full_image
+        if full is None:
             return
 
         self._sync_canvas_bg()
 
-        full = self._cached_full_image
         z = self.zoom / 100.0
+        if self.view_mode == 'string':
+            canvas_w = self.canvas.winfo_width()
+            canvas_h = self.canvas.winfo_height()
+            if canvas_w > 120 and canvas_h > 120:
+                fit = min((canvas_w - 110) / max(1, full.width),
+                          (canvas_h - 110) / max(1, full.height), 1.0)
+                z *= max(0.01, fit)
         target_w = max(1, int(round(full.width * z)))
         target_h = max(1, int(round(full.height * z)))
 
@@ -459,12 +1231,15 @@ class PreviewPanel(ctk.CTkFrame):
         else:
             display = full.resize((target_w, target_h), Image.Resampling.LANCZOS)
 
-        if self._cached_is_transparent_bg:
+        if not is_grid and self._cached_is_transparent_bg:
             bg = create_checkerboard_background(display.width, display.height, 6)
             bg.alpha_composite(display)
             display = bg
 
-        framed = self._draw_blueprint(display, full.width, full.height)
+        if is_grid:
+            framed = display
+        else:
+            framed = self._draw_blueprint(display, full.width, full.height)
         self._display_size = framed.size
 
         from PIL import ImageTk
@@ -490,6 +1265,7 @@ class PreviewPanel(ctk.CTkFrame):
         scroll_h = max(canvas_h, framed.height)
         img_x = max(0, (scroll_w - framed.width) // 2)
         img_y = max(0, (scroll_h - framed.height) // 2)
+        self._display_origin = (img_x, img_y)
 
         self.canvas.delete("all")
         self._canvas_img_id = self.canvas.create_image(
@@ -561,6 +1337,7 @@ class PreviewPanel(ctk.CTkFrame):
         y = max(0, (scroll_h - disp_h) // 2)
 
         self.canvas.coords(self._canvas_img_id, x, y)
+        self._display_origin = (x, y)
         self.canvas.configure(scrollregion=(0, 0, scroll_w, scroll_h))
         
     def _draw_blueprint(self, img, real_w, real_h):

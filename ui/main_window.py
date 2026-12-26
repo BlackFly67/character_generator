@@ -15,7 +15,7 @@ from constants import (
 )
 from render.composer import default_icon_font_size as _shared_default_icon_font_size
 
-from fonts import load_font_safe, SYSTEM_FONTS
+from fonts import load_font_safe, find_missing_glyphs, SYSTEM_FONTS
 from utils import parse_characters, get_color_rgb
 from render.text import render_text_characters
 from render.icons import render_icons, get_icon_mask
@@ -956,6 +956,20 @@ class MainWindow:
         if font_size > FONT_SIZE_MAX:
             font_size = FONT_SIZE_MAX
             self.settings.font_size = font_size
+
+        if not self.settings.icon_mode:
+            missing = find_missing_glyphs(chars, self.settings.font_path)
+            if missing:
+                labels = [f"{ch} (U+{ord(ch):04X})" for ch in missing]
+                font_name = os.path.basename(self.settings.font_path or "") or "default"
+                warning = self.i18n.tr("warning_missing_glyphs").format(
+                    chars="  ".join(labels), font=font_name,
+                )
+                if not messagebox.askyesno(
+                    self.i18n.tr("warning"), warning,
+                    icon="warning", default=messagebox.NO,
+                ):
+                    return
 
         self.settings.save()
 

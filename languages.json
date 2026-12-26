@@ -31,6 +31,7 @@
     "error": "Ошибка",
     "warning_no_characters": "Введите символы для генерации",
     "warning_no_valid": "Нет допустимых символов",
+    "warning_missing_glyphs": "В шрифте \"{font}\" отсутствуют глифы для символов:\n{chars}\n\nВместо них будут одинаковые прямоугольники. Продолжить генерацию?",
     "warning_font": "Используется шрифт по умолчанию. Выберите TTF-шрифт для лучшего качества.",
     "generated": "Сгенерировано {count} изображений!",
     "select_text_color": "Выберите цвет текста",
@@ -184,7 +185,14 @@
     "group_inner": "Внутренние",
     "group_outer": "Внешние",
     "group_geometry": "Геометрия",
-    "group_post": "Постобработка"
+    "group_post": "Постобработка",
+    "preview_single": "Одиночный",
+    "preview_grid": "Сетка",
+    "preview_string": "Строка",
+    "preview_clipped": "Обрезан",
+    "preview_string_text": "Текст строки",
+    "preview_string_spacing": "Интервал (px)",
+    "preview_string_empty": "Введите текст для предпросмотра"
   },
   "en": {
     "app_title": "Character Image Generator",
@@ -218,6 +226,7 @@
     "error": "Error",
     "warning_no_characters": "Please enter characters to generate",
     "warning_no_valid": "No valid characters found",
+    "warning_missing_glyphs": "Font \"{font}\" has no glyphs for these characters:\n{chars}\n\nThey will render as identical replacement boxes. Continue generation?",
     "warning_font": "Using default bitmap font. Please select a TTF font for better quality.",
     "generated": "Generated {count} images successfully!",
     "select_text_color": "Select Text Color",
@@ -371,7 +380,14 @@
     "group_inner": "Inner",
     "group_outer": "Outer",
     "group_geometry": "Geometry",
-    "group_post": "Post"
+    "group_post": "Post",
+    "preview_single": "Single",
+    "preview_grid": "Grid",
+    "preview_string": "String",
+    "preview_clipped": "Clipped",
+    "preview_string_text": "Preview text",
+    "preview_string_spacing": "Spacing (px)",
+    "preview_string_empty": "Enter text to preview"
   },
   "es": {
     "app_title": "Generador de imágenes de caracteres",
@@ -405,6 +421,7 @@
     "error": "Error",
     "warning_no_characters": "Introduzca caracteres para generar",
     "warning_no_valid": "No se encontraron caracteres válidos",
+    "warning_missing_glyphs": "La fuente \"{font}\" no tiene glifos para estos caracteres:\n{chars}\n\nSe mostrarán como recuadros idénticos. ¿Continuar la generación?",
     "warning_font": "Usando fuente de mapa de bits predeterminada. Seleccione una fuente TTF para mejor calidad.",
     "generated": "¡{count} imágenes generadas con éxito!",
     "select_text_color": "Seleccionar color del texto",
@@ -558,7 +575,14 @@
     "group_inner": "Interior",
     "group_outer": "Exterior",
     "group_geometry": "Geometría",
-    "group_post": "Posprocesado"
+    "group_post": "Posprocesado",
+    "preview_single": "Individual",
+    "preview_grid": "Cuadrícula",
+    "preview_string": "Cadena",
+    "preview_clipped": "Recortado",
+    "preview_string_text": "Texto de vista previa",
+    "preview_string_spacing": "Intervalo (px)",
+    "preview_string_empty": "Introduzca texto para la vista previa"
   },
   "fr": {
     "app_title": "Générateur d'images de caractères",
@@ -592,6 +616,7 @@
     "error": "Erreur",
     "warning_no_characters": "Veuillez saisir des caractères à générer",
     "warning_no_valid": "Aucun caractère valide trouvé",
+    "warning_missing_glyphs": "La police \"{font}\" ne contient pas de glyphes pour ces caractères :\n{chars}\n\nIls seront remplacés par des carrés identiques. Continuer la génération ?",
     "warning_font": "Utilisation de la police bitmap par défaut. Veuillez sélectionner une police TTF pour une meilleure qualité.",
     "generated": "{count} images générées avec succès !",
     "select_text_color": "Sélectionner la couleur du texte",
@@ -745,7 +770,14 @@
     "group_inner": "Intérieur",
     "group_outer": "Extérieur",
     "group_geometry": "Géométrie",
-    "group_post": "Post-traitement"
+    "group_post": "Post-traitement",
+    "preview_single": "Individuel",
+    "preview_grid": "Grille",
+    "preview_string": "Chaîne",
+    "preview_clipped": "Rogné",
+    "preview_string_text": "Texte d’aperçu",
+    "preview_string_spacing": "Espacement (px)",
+    "preview_string_empty": "Saisissez un texte à prévisualiser"
   },
   "de": {
     "app_title": "Zeichenbild-Generator",
@@ -779,6 +811,7 @@
     "error": "Fehler",
     "warning_no_characters": "Bitte geben Sie Zeichen zur Generierung ein",
     "warning_no_valid": "Keine gültigen Zeichen gefunden",
+    "warning_missing_glyphs": "Die Schriftart \"{font}\" enthält keine Glyphen für diese Zeichen:\n{chars}\n\nSie werden als identische Ersatzquadrate dargestellt. Generierung fortsetzen?",
     "warning_font": "Standard-Bitmap-Schriftart wird verwendet. Bitte wählen Sie eine TTF-Schriftart für bessere Qualität.",
     "generated": "{count} Bilder erfolgreich generiert!",
     "select_text_color": "Textfarbe wählen",
@@ -932,6 +965,13 @@
     "group_inner": "Innen",
     "group_outer": "Außen",
     "group_geometry": "Geometrie",
-    "group_post": "Nachbearbeitung"
+    "group_post": "Nachbearbeitung",
+    "preview_single": "Einzeln",
+    "preview_grid": "Raster",
+    "preview_string": "Zeichenfolge",
+    "preview_clipped": "Abgeschnitten",
+    "preview_string_text": "Vorschautext",
+    "preview_string_spacing": "Abstand (px)",
+    "preview_string_empty": "Text für die Vorschau eingeben"
   }
 }

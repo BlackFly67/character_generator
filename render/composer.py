@@ -556,7 +556,8 @@ def build_content_mask(spec, metrics, settings):
 # ============================================================
 
 def compose_full(spec: CharSpec, settings,
-                 geom: Optional[BatchGeometry] = None) -> Image.Image:
+                 geom: Optional[BatchGeometry] = None,
+                 return_info: bool = False):
     """
     Собирает финальное изображение одного символа в РЕАЛЬНОМ размере.
 
@@ -726,4 +727,26 @@ def compose_full(spec: CharSpec, settings,
         },
     )
 
-    return final_img
+    if not return_info:
+        return final_img
+
+    # Для сетки предпросмотра сообщаем, выходит ли реальная непрозрачная
+    # часть символа (с эффектами) за границы итогового холста. Проверяем
+    # именно bbox слоя, а не размер геометрии: узкие символы в общем слоте
+    # могут не обрезаться даже при отрицательной дельте ширины холста.
+    alpha_bbox = char_layer.getchannel('A').getbbox()
+    clipped = False
+    content_bbox = None
+    if alpha_bbox is not None:
+        left = paste_x + alpha_bbox[0]
+        top = paste_y + alpha_bbox[1]
+        right = paste_x + alpha_bbox[2]
+        bottom = paste_y + alpha_bbox[3]
+        content_bbox = (left, top, right, bottom)
+        clipped = left < 0 or top < 0 or right > cw or bottom > ch
+
+    return final_img, {
+        'canvas_size': (cw, ch),
+        'content_bbox': content_bbox,
+        'clipped': clipped,
+    }

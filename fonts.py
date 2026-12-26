@@ -6,7 +6,8 @@
 import os
 import glob
 import functools
-from PIL import ImageFont
+from collections import Counter
+from PIL import Image, ImageDraw, ImageFont
 
 
 def get_default_font():
@@ -107,6 +108,45 @@ def load_font_safe(font_path, font_size):
             return ImageFont.load_default()
     except Exception:
         return ImageFont.load_default()
+
+
+# Несколько заведомо отсутствующих кодовых точек: большинство шрифтов
+# отрисовывает для них один и тот же .notdef (пустой квадрат/ромб).
+_MISSING_GLYPH_PROBES = ('\U0010FFFF', '\uFFFF', '\uFDD0', '\u0378')
+
+
+def _glyph_bitmap(font, ch):
+    """Возвращает bbox и пиксели одиночного глифа для сравнения с .notdef."""
+    canvas = Image.new('L', (96, 96), 0)
+    draw = ImageDraw.Draw(canvas)
+    try:
+        draw.text((12, 12), ch, font=font, fill=255, anchor='la')
+    except Exception:
+        draw.text((12, 12), ch, font=font, fill=255)
+    return canvas.getbbox(), canvas.tobytes()
+
+
+def find_missing_glyphs(characters, font_path, check_size=32):
+    """
+    Возвращает символы, для которых шрифт рисует .notdef вместо глифа.
+
+    Сравнение идёт с растровыми представлениями нескольких заведомо
+    отсутствующих кодовых точек на небольшом размере шрифта. Это не
+    требует fontTools и работает для TTF/OTF/TTC так же, как рендер PIL.
+    """
+    font = load_font_safe(font_path, check_size)
+    probe_bitmaps = [_glyph_bitmap(font, ch) for ch in _MISSING_GLYPH_PROBES]
+    notdef_bitmap = Counter(probe_bitmaps).most_common(1)[0][0]
+
+    missing = []
+    seen = set()
+    for ch in characters:
+        if not ch or ch.isspace() or ch in seen:
+            continue
+        seen.add(ch)
+        if _glyph_bitmap(font, ch) == notdef_bitmap:
+            missing.append(ch)
+    return missing
 
 
 # ============================================================
