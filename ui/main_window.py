@@ -395,10 +395,10 @@ class MainWindow:
     def _on_preview_change(self):
         example = ""
         panel = self.preview
-        if panel.rendered_specs and (self.loaded_icon_paths if self.settings.icon_mode
-                                     else self.characters_entry.get().strip()):
-            base = preview_basename(self.settings, panel.rendered_specs,
-                                    panel.rendered_size)
+        specs, size = panel.filename_preview_data()
+        if specs and (self.loaded_icon_paths if self.settings.icon_mode
+                      else self.characters_entry.get().strip()):
+            base = preview_basename(self.settings, specs, size)
             example = base + ".png"
             if self.settings.create_rle:
                 example += "   ·   " + base + ".rle"

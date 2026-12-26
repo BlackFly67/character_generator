@@ -856,6 +856,40 @@ class PreviewPanel(ctk.CTkFrame):
             chars = parse_characters(PREVIEW_TEXT)
         return [CharSpec(text=ch, index=i) for i, ch in enumerate(chars, 1)]
 
+    def filename_preview_data(self):
+        if self.settings.icon_mode:
+            icon_paths = getattr(self.main_window, 'loaded_icon_paths', [])
+            if not icon_paths:
+                return [], None
+            specs = [
+                CharSpec(icon_path=path, index=index)
+                for index, path in enumerate(icon_paths, 1)
+            ]
+            index = self.current_index % len(specs)
+            geom = compute_batch_geometry([specs[index]], self.settings)
+            size = (geom.canvas_w, geom.canvas_h)
+            return specs[:index + 1], size
+
+        if self.view_mode == 'string':
+            entry = getattr(self.main_window, 'characters_entry', None)
+            if entry is None or not entry.get().strip():
+                return [], None
+            all_specs = self._get_all_specs()
+            if not all_specs:
+                return [], None
+            if self._string_batch_geom is not None:
+                size = (
+                    self._string_batch_geom.canvas_w,
+                    self._string_batch_geom.canvas_h,
+                )
+            else:
+                geom = compute_batch_geometry(all_specs, self.settings)
+                size = (geom.canvas_w, geom.canvas_h)
+            index = self.current_index % len(all_specs)
+            return all_specs[:index + 1], size
+
+        return self.rendered_specs, self.rendered_size
+
     def _signature(self, spec, all_specs):
         d = {k: getattr(self.settings, k, None) for k in SIGNATURE_KEYS}
         d["_spec_text"] = spec.text
