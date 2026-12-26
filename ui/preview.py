@@ -199,25 +199,39 @@ def _string_hint_image(text, dark, width=420, height=96):
     return image
 
 
-def _string_glyph_piece(result):
-    image = result.get('image') if result else None
-    if image is None:
-        return None
-    image = image.convert('RGBA')
-    alpha_bbox = image.getchannel('A').getbbox()
-    if alpha_bbox is None:
-        return None
-    full_bbox = (0, 0, image.width, image.height)
-    if alpha_bbox != full_bbox:
-        return image.crop(alpha_bbox), alpha_bbox[1], image.height
-    return image, 0, image.height
+def _string_placeholder_piece(size, kind, dark):
+    width = max(1, int(size[0]) if size else 1)
+    height = max(1, int(size[1]) if size else 1)
+    image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+
+    if kind == 'missing':
+        fill = (198, 40, 40, 105) if dark else (255, 205, 205, 190)
+        outline = (239, 83, 80, 255) if dark else (198, 40, 40, 255)
+        mark = '?'
+    else:
+        fill = (110, 110, 110, 70) if dark else (160, 160, 160, 80)
+        outline = (150, 150, 150, 210) if dark else (105, 105, 105, 210)
+        mark = '…'
+
+    border = max(1, min(3, min(width, height) // 12))
+    draw.rectangle([0, 0, width - 1, height - 1],
+                   fill=fill, outline=outline, width=border)
+    if width >= 18 and height >= 18:
+        font = _grid_font(max(10, min(28, min(width, height) // 2)),
+                          bold=True)
+        _draw_centered_text(draw, width / 2, height / 2 - 1,
+                            mark, font, outline)
+    return image
 
 
 def render_string_preview(text, glyph_results, spacing, transparent_background,
-                          background_color, dark, empty_text):
-    # Собирает строку из готовых изображений символов, сохраняя общую
-    # базовую линию. У прозрачных глифов поля обрезаются по alpha-bbox,
-    # поэтому интервал задаётся между видимыми частями изображений.
+                          background_color, dark, empty_text,
+                          valid_chars=None, missing_chars=None,
+                          glyph_size=None):
+    # Собирает строку только из готовых изображений символов. Каждый
+    # фрагмент сохраняет размер своего изображения; шрифт здесь не
+    # используется и отсутствующие символы заново не рендерятся.
     empty = not text or not text.strip()
     sheet_bg = '#1a1a1a' if dark else '#e5e5e5'
     text_color = '#e8e8e8' if dark else '#222222'
@@ -232,17 +246,27 @@ def render_string_preview(text, glyph_results, spacing, transparent_background,
         return image
 
     pieces = {}
+    failed = set()
     max_height = 0
-    for ch in text:
-        if ch.isspace() or ch in pieces:
+    first_size = None
+    for ch, result in glyph_results.items():
+        image = result.get('image') if result else None
+        if image is None:
+            if result and result.get('error'):
+                failed.add(ch)
             continue
-        piece = _string_glyph_piece(glyph_results.get(ch))
-        if piece is not None:
-            pieces[ch] = piece
-            max_height = max(max_height, piece[2])
+        image = image.convert('RGBA')
+        pieces[ch] = image
+        first_size = first_size or image.size
+        max_height = max(max_height, image.height)
 
-    if not pieces:
-        return _string_hint_image('…', dark, width=240)
+    default_size = glyph_size or first_size or (24, 24)
+    if max_height <= 0:
+        max_height = max(1, int(default_size[1]))
+
+    valid = set(valid_chars) if valid_chars is not None else None
+    missing = set(missing_chars) if missing_chars is not None else set()
+    missing.update(failed)
 
     cursor = 0.0
     min_x = 0.0
@@ -256,13 +280,24 @@ def render_string_preview(text, glyph_results, spacing, transparent_background,
             continue
         piece = pieces.get(ch)
         if piece is None:
+            if ch in missing:
+                piece = _string_placeholder_piece(
+                    default_size, 'missing', dark
+                )
+            elif valid is not None and ch in valid:
+                piece = _string_placeholder_piece(
+                    default_size, 'pending', dark
+                )
+            else:
+                continue
+        if piece is None:
             continue
-        crop, top, _ = piece
         x = cursor
-        placements.append((crop, x, top))
+        placements.append((piece, x, 0))
         min_x = min(min_x, x)
-        max_x = max(max_x, x + crop.width)
-        cursor += crop.width + spacing
+        max_x = max(max_x, x + piece.width)
+        max_height = max(max_height, piece.height)
+        cursor += piece.width + spacing
 
     if not placements:
         return _string_hint_image('…', dark, width=240)
@@ -275,10 +310,10 @@ def render_string_preview(text, glyph_results, spacing, transparent_background,
     else:
         bg = get_color_rgba(background_color or sheet_bg)
     result = Image.new('RGBA', (out_w, out_h), bg)
-    for crop, x, top in placements:
+    for piece, x, top in placements:
         dest_x = int(round(x - min_x)) + pad
         dest_y = int(top) + pad
-        result.alpha_composite(crop, (dest_x, dest_y))
+        result.alpha_composite(piece, (dest_x, dest_y))
     return result
 
 
@@ -319,6 +354,8 @@ class PreviewPanel(ctk.CTkFrame):
         self._string_next_index = 0
         self._string_specs = {}
         self._string_batch_geom = None
+        self._string_valid_chars = set()
+        self._string_missing_chars = set()
         self._string_render_job = None
         self._string_render_token = 0
         self._string_image = None
@@ -437,43 +474,47 @@ class PreviewPanel(ctk.CTkFrame):
                       font=("Arial", 12, "bold"),
                       command=self._next).pack(side="left", padx=(6, 0))
 
-        # --- Панель режима «Строка» (показывается только для него) ---
-        self.string_controls = ctk.CTkFrame(self, fg_color="transparent")
+        # --- Компактные параметры строки в верхней панели ---
+        self.string_controls = ctk.CTkFrame(toolbar, fg_color='transparent')
         self.string_text_label = ctk.CTkLabel(
             self.string_controls, text=self.i18n.tr("preview_string_text"),
-            font=("Arial", 12, "bold"),
+            font=("Arial", 11, "bold"),
         )
-        self.string_text_label.pack(side="left", padx=(0, 6))
+        self.string_text_label.pack(side='left', padx=(0, 4))
         self.string_entry = ctk.CTkEntry(
-            self.string_controls, font=("Arial", 13), height=30,
+            self.string_controls, font=("Arial", 13), height=28, width=100,
         )
         self.string_entry.insert(0, DEFAULT_STRING_PREVIEW)
-        self.string_entry.pack(side="left", fill="x", expand=True)
         self.string_entry.bind("<KeyRelease>", self._on_string_text_change)
 
         self.string_spacing_label = ctk.CTkLabel(
             self.string_controls, text=self.i18n.tr("preview_string_spacing"),
-            font=("Arial", 12, "bold"),
+            font=("Arial", 11, "bold"),
         )
-        self.string_spacing_label.pack(side="left", padx=(14, 6))
         self.string_spacing_entry = ctk.CTkEntry(
-            self.string_controls, width=58, height=30,
+            self.string_controls, width=42, height=28,
         )
         self.string_spacing_entry.insert(0, str(self.string_spacing))
-        self.string_spacing_entry.pack(side="left")
         self.string_spacing_entry.bind("<KeyRelease>",
                                        self._on_string_spacing_entry)
         self.string_spacing_slider = WheelSlider(
             self.string_controls,
             from_=STRING_SPACING_MIN, to=STRING_SPACING_MAX,
             number_of_steps=STRING_SPACING_MAX - STRING_SPACING_MIN,
-            width=150, wheel_step=5,
+            width=72, wheel_step=5,
             command=self._on_string_spacing_slider,
         )
-        self.string_spacing_slider.pack(side="left", padx=(8, 0))
         self.string_spacing_slider.set(self.string_spacing)
-        ctk.CTkLabel(self.string_controls, text="px",
-                     font=("Arial", 10)).pack(side="left", padx=(4, 0))
+        self.string_unit_label = ctk.CTkLabel(
+            self.string_controls, text="px", font=("Arial", 10)
+        )
+
+        self.string_spacing_slider.pack(side='right')
+        self.string_unit_label.pack(side='right', padx=(3, 0))
+        self.string_spacing_entry.pack(side='right', padx=(0, 3))
+        self.string_spacing_label.pack(side='right', padx=(10, 4))
+        self.string_entry.pack(side='left', fill='x', expand=True,
+                               padx=(0, 6))
 
         # --- Область превью (canvas + скроллбары) ---
         self.center_frame = ctk.CTkFrame(
@@ -619,12 +660,13 @@ class PreviewPanel(ctk.CTkFrame):
 
     def _sync_view_controls(self):
         if self.view_mode == 'string':
-            if not self.string_controls.winfo_ismapped():
-                self.string_controls.pack(
-                    fill='x', padx=15, pady=(0, 5), before=self.center_frame
-                )
             if self.nav_frame.winfo_ismapped():
                 self.nav_frame.pack_forget()
+            if not self.string_controls.winfo_ismapped():
+                self.string_controls.pack(
+                    side='left', fill='x', expand=True,
+                    padx=(12, 0), after=self.view_mode_switch,
+                )
         else:
             if self.string_controls.winfo_ismapped():
                 self.string_controls.pack_forget()
@@ -1045,11 +1087,10 @@ class PreviewPanel(ctk.CTkFrame):
                 pass
             self._string_render_job = None
 
-    def _string_signature_for(self, union_specs, needed_chars):
+    def _string_signature_for(self, specs):
         d = {k: getattr(self.settings, k, None) for k in SIGNATURE_KEYS}
-        d['_string_chars'] = sorted(needed_chars)
         d['_string_specs'] = [
-            (s.text, s.icon_path, s.index) for s in union_specs
+            (s.text, s.icon_path, s.index) for s in specs
         ]
         raw = json.dumps(d, sort_keys=True, default=str)
         return hashlib.md5(raw.encode('utf-8')).hexdigest()
@@ -1067,45 +1108,40 @@ class PreviewPanel(ctk.CTkFrame):
             if spec.text is not None and spec.text not in by_text:
                 by_text[spec.text] = spec
 
-        missing_specs = []
-        for ch in needed:
-            if ch not in by_text:
-                spec = CharSpec(
-                    text=ch,
-                    index=len(base_specs) + len(missing_specs) + 1,
-                )
-                by_text[ch] = spec
-                missing_specs.append(spec)
-        union_specs = list(base_specs) + missing_specs
-        sig = self._string_signature_for(union_specs, needed)
+        valid_chars = set(by_text)
+        missing_chars = {ch for ch in needed if ch not in valid_chars}
+        sig = self._string_signature_for(base_specs)
         self._string_raw = raw
+        self._string_valid_chars = valid_chars
+        self._string_missing_chars = missing_chars
 
         if sig != self._string_signature:
             self._cancel_string_render()
             self._string_signature = sig
             self._string_results = {}
-            self._string_pending = list(needed)
-            self._string_next_index = 0
-            self._string_specs = {ch: by_text[ch] for ch in needed}
+            self._string_pending = []
+            self._string_specs = {}
             self._string_batch_geom = compute_batch_geometry(
-                union_specs, self.settings
+                base_specs, self.settings
             )
             self._string_image = None
             self._string_assembly_key = None
             self._canvas_img_id = None
-            self._ensure_string_image()
-            self._draw_zoomed()
-            self._publish_string_state()
-            if self._string_pending:
-                self._start_string_chunk()
-            return
 
-        self._string_specs = {ch: by_text[ch] for ch in needed}
+        self._string_specs = {
+            ch: by_text[ch] for ch in needed if ch in by_text
+        }
+        pending = []
+        for ch in needed:
+            if ch in by_text and ch not in self._string_results:
+                pending.append(ch)
+        self._string_pending = pending
+        self._string_next_index = 0
+
         self._ensure_string_image()
         self._draw_zoomed()
         self._publish_string_state()
-        if (self._string_next_index < len(self._string_pending)
-                and self._string_render_job is None):
+        if self._string_pending and self._string_render_job is None:
             self._start_string_chunk()
 
     def _start_string_chunk(self):
@@ -1159,14 +1195,24 @@ class PreviewPanel(ctk.CTkFrame):
     def _ensure_string_image(self):
         dark = ctk.get_appearance_mode() == 'Dark'
         lang = getattr(self.i18n, 'current_lang', self.settings.language)
+        completed = sum(
+            1 for result in self._string_results.values()
+            if result and result.get('image') is not None
+        )
         key = (
             self._string_signature, self._string_raw, self.string_spacing,
             self.settings.transparent_background,
             self.settings.background_color, dark, lang,
-            len(self._string_results),
+            len(self._string_results), completed,
         )
         if key == self._string_assembly_key and self._string_image is not None:
             return
+        glyph_size = None
+        if self._string_batch_geom is not None:
+            glyph_size = (
+                self._string_batch_geom.canvas_w,
+                self._string_batch_geom.canvas_h,
+            )
         self._string_image = render_string_preview(
             self._string_raw,
             self._string_results,
@@ -1175,6 +1221,9 @@ class PreviewPanel(ctk.CTkFrame):
             self.settings.background_color,
             dark,
             self.i18n.tr('preview_string_empty'),
+            valid_chars=self._string_valid_chars,
+            missing_chars=self._string_missing_chars,
+            glyph_size=glyph_size,
         )
         self._string_assembly_key = key
         self._cached_is_transparent_bg = self.settings.transparent_background

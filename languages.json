@@ -190,8 +190,8 @@
     "preview_grid": "Сетка",
     "preview_string": "Строка",
     "preview_clipped": "Обрезан",
-    "preview_string_text": "Текст строки",
-    "preview_string_spacing": "Интервал (px)",
+    "preview_string_text": "Текст",
+    "preview_string_spacing": "Интервал",
     "preview_string_empty": "Введите текст для предпросмотра"
   },
   "en": {
@@ -385,8 +385,8 @@
     "preview_grid": "Grid",
     "preview_string": "String",
     "preview_clipped": "Clipped",
-    "preview_string_text": "Preview text",
-    "preview_string_spacing": "Spacing (px)",
+    "preview_string_text": "Text",
+    "preview_string_spacing": "Spacing",
     "preview_string_empty": "Enter text to preview"
   },
   "es": {
@@ -580,8 +580,8 @@
     "preview_grid": "Cuadrícula",
     "preview_string": "Cadena",
     "preview_clipped": "Recortado",
-    "preview_string_text": "Texto de vista previa",
-    "preview_string_spacing": "Intervalo (px)",
+    "preview_string_text": "Texto",
+    "preview_string_spacing": "Intervalo",
     "preview_string_empty": "Introduzca texto para la vista previa"
   },
   "fr": {
@@ -775,8 +775,8 @@
     "preview_grid": "Grille",
     "preview_string": "Chaîne",
     "preview_clipped": "Rogné",
-    "preview_string_text": "Texte d’aperçu",
-    "preview_string_spacing": "Espacement (px)",
+    "preview_string_text": "Texte",
+    "preview_string_spacing": "Espacement",
     "preview_string_empty": "Saisissez un texte à prévisualiser"
   },
   "de": {
@@ -970,8 +970,8 @@
     "preview_grid": "Raster",
     "preview_string": "Zeichenfolge",
     "preview_clipped": "Abgeschnitten",
-    "preview_string_text": "Vorschautext",
-    "preview_string_spacing": "Abstand (px)",
+    "preview_string_text": "Text",
+    "preview_string_spacing": "Abstand",
     "preview_string_empty": "Text für die Vorschau eingeben"
   }
 }
