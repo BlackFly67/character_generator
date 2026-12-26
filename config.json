@@ -1,7 +1,7 @@
 {
-  "language": "en",
+  "language": "ru",
   "theme": "dark",
-  "text_color": "#ffffff",
+  "text_color": "#000000",
   "background_color": null,
   "saved_background_color": "#000000",
   "saved_text_color": "#ffffff",
@@ -79,7 +79,7 @@
   "halftone_cell_size": 10,
   "halftone_dot_scale": 100,
   "halftone_angle": 0,
-  "glitch_enabled": true,
+  "glitch_enabled": false,
   "glitch_rgb_shift": 1,
   "glitch_slice_intensity": 18,
   "glitch_seed": 5618,
@@ -107,7 +107,7 @@
   "icon_paths": [],
   "create_rle": false,
   "canvas_width_enabled": true,
-  "canvas_width": -26,
+  "canvas_width": 0,
   "patterns_lang": "en",
   "patterns_selected": "Days (English Full)"
 }

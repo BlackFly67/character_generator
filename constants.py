@@ -5,7 +5,7 @@
 
 from pathlib import Path
 
-APP_VERSION = "6.2.2"
+APP_VERSION = "6.3.1"
 APP_NAME = "Character Image Generator"
 
 # Диапазоны значений
